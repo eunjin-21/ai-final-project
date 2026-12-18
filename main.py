@@ -2,13 +2,14 @@
 """기록 CSV 를 읽어 분류별로 묶어 보는 프로그램.
 
 실행
-    python3 main.py
-
-주의
-    이 코드는 어딘가 고장나 있습니다. 어디가 왜 고장났는지 찾는 것이
-    13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
+    python3 main.py                  ← config.py 의 사용할_도메인 으로 전체 분석
+    python3 main.py 운동기록          ← 도메인을 골라서 전체 분석
+    python3 main.py 운동기록 수영     ← ③ 찾기: 수영만 골라 요약
+    python3 main.py 운동기록 --창     ← ⑥ 화면: 결과를 작은 창에도 띄움
+    python3 main.py 운동기록 수영 --창
 """
 import csv
+import sys
 
 import config
 
@@ -16,11 +17,11 @@ import config
 def 읽기(경로):
     """CSV 파일을 읽어 사전 목록으로 돌려줌"""
     행들 = []
-    
+
     with open(경로, encoding="utf-8") as f:
         for 행 in csv.DictReader(f):
             행들.append(행)
-    
+
     return 행들
 
 
@@ -131,8 +132,98 @@ def 분석하고_출력하기(남김, 설정):
         print("전체 평균: 분석할 행이 없습니다")
 
 
+def 찾기(남김, 찾을_분류):
+    """③ 찾을 분류의 행만 골라 합계 · 건수 · 최댓값 · 평균을 돌려준다.
+
+    그 분류가 하나도 없으면 None 을 돌려준다.
+    """
+    찾을_분류 = 찾을_분류.strip()
+
+    고른_행 = []
+    for 날짜, 분류, 값 in 남김:
+        if 분류 == 찾을_분류:
+            고른_행.append((날짜, 분류, 값))
+
+    if len(고른_행) == 0:
+        return None
+
+    결과 = 묶기(고른_행)
+    합계 = 결과["합계"][찾을_분류]
+    건수 = 결과["건수"][찾을_분류]
+    return {
+        "합계": 합계,
+        "건수": 건수,
+        "최댓값": 결과["최댓값"][찾을_분류],
+        "평균": 합계 / 건수,
+    }
+
+
+def 요약_줄들(요약, 단위):
+    """찾기() 가 돌려준 요약을 화면과 창에 쓸 글줄 목록으로 바꾼다."""
+    return [
+        "건수    %s 건" % format(요약["건수"], ","),
+        "합계    %s %s" % (format(요약["합계"], ","), 단위),
+        "최댓값  %s %s" % (format(요약["최댓값"], ","), 단위),
+        "평균    %.1f %s" % (요약["평균"], 단위),
+    ]
+
+
+def 전체_줄들(남김, 단위):
+    """분류별 합계 · 건수를 큰 합계부터 글줄 목록으로 만든다 (창에 띄울 내용)."""
+    결과 = 묶기(남김)
+    합계 = 결과["합계"]
+    건수 = 결과["건수"]
+
+    줄들 = []
+    for 분류 in sorted(합계, key=lambda k: -합계[k]):
+        줄들.append("%s   %s %s (%d건)" % (분류, format(합계[분류], ","), 단위, 건수[분류]))
+
+    if len(남김) > 0:
+        줄들.append("전체 평균   %.1f %s" % (sum(합계.values()) / len(남김), 단위))
+    return 줄들
+
+
+def 창(제목, 줄들):
+    """⑥ 작은 창에 제목과 글줄들을 띄운다.
+
+    창을 닫아야 프로그램이 끝나므로 맨 마지막에 부른다.
+    tkinter 는 창을 띄울 때만 필요해서 여기서 불러온다.
+    """
+    import tkinter as tk
+
+    루트 = tk.Tk()
+    루트.title(제목)
+    tk.Label(루트, text=제목, font=("맑은 고딕", 16, "bold")).pack(
+        anchor="w", padx=20, pady=(16, 8))
+    for 줄 in 줄들:
+        tk.Label(루트, text=줄, font=("맑은 고딕", 14)).pack(
+            anchor="w", padx=20, pady=4)
+    루트.mainloop()
+
+
 def main():
-    설정 = config.설정()
+    인자 = sys.argv[1:]
+
+    창으로_보기 = "--창" in 인자
+    if 창으로_보기:
+        인자.remove("--창")
+
+    if len(인자) >= 1:
+        이름 = 인자[0]
+    else:
+        이름 = config.사용할_도메인
+
+    if len(인자) >= 2:
+        찾을_분류 = 인자[1]
+    else:
+        찾을_분류 = None
+
+    if 이름 not in config.DOMAINS:
+        print("모르는 도메인입니다: %s" % 이름)
+        print("쓸 수 있는 것: %s" % ", ".join(config.DOMAINS))
+        sys.exit(1)
+
+    설정 = config.DOMAINS[이름]
     print("=== %s 분석 ===" % 설정["이름"])
 
     행들 = 읽기(설정["파일"])
@@ -144,7 +235,30 @@ def main():
         sum(버림.values()),
         " · ".join("%s %d" % (k, v) for k, v in 버림.items())))
 
-    분석하고_출력하기(남김, 설정)
+    단위 = 설정["단위"]
+
+    if 찾을_분류 is None:
+        분석하고_출력하기(남김, 설정)
+        제목 = "%s — 분류별 합계" % 설정["이름"]
+        줄들 = 전체_줄들(남김, 단위)
+    else:
+        요약 = 찾기(남김, 찾을_분류)
+        if 요약 is None:
+            있는_분류 = sorted(set(분류 for 날짜, 분류, 값 in 남김))
+            print()
+            print("「%s」 는 없는 분류입니다." % 찾을_분류)
+            print("있는 분류: %s" % ", ".join(있는_분류))
+            sys.exit(1)
+
+        제목 = "%s — %s 요약" % (설정["이름"], 찾을_분류.strip())
+        줄들 = 요약_줄들(요약, 단위)
+        print()
+        print("[%s]" % 제목)
+        for 줄 in 줄들:
+            print("  " + 줄)
+
+    if 창으로_보기:
+        창(제목, 줄들)
 
 
 if __name__ == "__main__":
