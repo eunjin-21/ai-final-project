@@ -5,8 +5,9 @@
     python3 main.py                  ← config.py 의 사용할_도메인 으로 전체 분석
     python3 main.py 운동기록          ← 도메인을 골라서 전체 분석
     python3 main.py 운동기록 수영     ← ③ 찾기: 수영만 골라 요약
-    python3 main.py 운동기록 --창     ← ⑥ 화면: 결과를 작은 창에도 띄움
-    python3 main.py 운동기록 수영 --창
+
+⑥ 화면: 어떻게 실행하든 결과가 화면에 찍힌 뒤 작은 창이 바로 뜬다.
+         창을 닫으면 프로그램이 끝난다.
 """
 import csv
 import sys
@@ -188,25 +189,36 @@ def 창(제목, 줄들):
 
     창을 닫아야 프로그램이 끝나므로 맨 마지막에 부른다.
     tkinter 는 창을 띄울 때만 필요해서 여기서 불러온다.
+    창을 못 띄우는 환경이면 이유를 알려 주고 넘어간다 (결과는 이미 찍혀 있다).
     """
-    import tkinter as tk
+    try:
+        import tkinter as tk
+    except ImportError:
+        print("(tkinter 가 없어 창은 띄우지 않았습니다. 결과는 위에 있습니다.)")
+        return
 
-    루트 = tk.Tk()
+    try:
+        루트 = tk.Tk()
+    except tk.TclError:
+        print("(화면이 없는 환경이라 창은 띄우지 않았습니다. 결과는 위에 있습니다.)")
+        return
+
     루트.title(제목)
     tk.Label(루트, text=제목, font=("맑은 고딕", 16, "bold")).pack(
         anchor="w", padx=20, pady=(16, 8))
     for 줄 in 줄들:
         tk.Label(루트, text=줄, font=("맑은 고딕", 14)).pack(
             anchor="w", padx=20, pady=4)
+
+    루트.attributes("-topmost", True)
+    루트.after(1000, lambda: 루트.attributes("-topmost", False))
+    루트.focus_force()
+
     루트.mainloop()
 
 
 def main():
     인자 = sys.argv[1:]
-
-    창으로_보기 = "--창" in 인자
-    if 창으로_보기:
-        인자.remove("--창")
 
     if len(인자) >= 1:
         이름 = 인자[0]
@@ -257,8 +269,7 @@ def main():
         for 줄 in 줄들:
             print("  " + 줄)
 
-    if 창으로_보기:
-        창(제목, 줄들)
+    창(제목, 줄들)
 
 
 if __name__ == "__main__":
